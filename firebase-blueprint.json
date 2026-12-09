@@ -1,0 +1,516 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Platform user record for Patient, Professional, or Admin",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["patient", "professional", "admin"] },
+        "adminSubRole": { "type": "string", "enum": ["super_admin", "viewer", "none"] },
+        "city": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "blocked"] },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted admin role lookup document",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "adminSubRole": { "type": "string", "enum": ["super_admin", "viewer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "adminSubRole", "createdAt"]
+    },
+    "ProfessionalProfile": {
+      "title": "ProfessionalProfile",
+      "description": "Doctor, Nurse, Physio, or Caregiver profile and approval state",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "speciality": { "type": "string" },
+        "city": { "type": "string" },
+        "area": { "type": "string" },
+        "gender": { "type": "string" },
+        "languages": { "type": "array" },
+        "licenceNo": { "type": "string" },
+        "maskedCnic": { "type": "string" },
+        "experienceYears": { "type": "integer" },
+        "feePkr": { "type": "integer" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "verificationBadge": { "type": "string" },
+        "homeVisitEnabled": { "type": "boolean" },
+        "onlineEnabled": { "type": "boolean" },
+        "availabilityToday": { "type": "boolean" },
+        "bio": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "city", "approvalStatus", "feePkr", "createdAt", "updatedAt"]
+    },
+    "ProfessionalDocument": {
+      "title": "ProfessionalDocument",
+      "description": "Uploaded verification document metadata (Cloudinary URL)",
+      "type": "object",
+      "properties": {
+        "professionalId": { "type": "string" },
+        "userId": { "type": "string" },
+        "docType": { "type": "string" },
+        "title": { "type": "string" },
+        "cloudinaryUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["professionalId", "userId", "docType", "title", "cloudinaryUrl", "status", "createdAt", "updatedAt"]
+    },
+    "ServiceCategory": {
+      "title": "ServiceCategory",
+      "description": "Clinical service category with official Material icon key",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "description": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "iconKey", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "HealthcareService": {
+      "title": "HealthcareService",
+      "description": "Bookable home healthcare service offering",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "minFeePkr": { "type": "integer" },
+        "maxFeePkr": { "type": "integer" },
+        "platformFeePkr": { "type": "integer" },
+        "travelFeePkr": { "type": "integer" },
+        "imageUrl": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "categoryName", "title", "minFeePkr", "maxFeePkr", "active", "createdAt", "updatedAt"]
+    },
+    "AppointmentRecord": {
+      "title": "AppointmentRecord",
+      "description": "Patient-Professional booking with fee breakup and tracking state",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "patientPhone": { "type": "string" },
+        "professionalId": { "type": "string" },
+        "professionalName": { "type": "string" },
+        "category": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "city": { "type": "string" },
+        "area": { "type": "string" },
+        "visitMode": { "type": "string", "enum": ["home", "online"] },
+        "scheduledSlot": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "on_way", "arrived", "in_progress", "completed", "cancelled"] },
+        "arrivalOtp": { "type": "string" },
+        "professionalFeePkr": { "type": "integer" },
+        "platformFeePkr": { "type": "integer" },
+        "travelFeePkr": { "type": "integer" },
+        "totalFeePkr": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "refunded"] },
+        "redFlagChecked": { "type": "boolean" },
+        "genderPreference": { "type": "string" },
+        "chaperoneRequested": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "rating": { "type": "number" },
+        "reviewComment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "patientName", "professionalId", "professionalName", "serviceTitle", "city", "status", "totalFeePkr", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Simulated payment transaction and refund receipt",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "appointmentId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "professionalName": { "type": "string" },
+        "amountPkr": { "type": "integer" },
+        "platformFeePkr": { "type": "integer" },
+        "method": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "paid", "refunded"] },
+        "receiptNo": { "type": "string" },
+        "refundReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "appointmentId", "amountPkr", "method", "status", "receiptNo", "createdAt", "updatedAt"]
+    },
+    "ComplaintTicket": {
+      "title": "ComplaintTicket",
+      "description": "Patient or Professional complaint with reference number and audit",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "referenceNo": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reporterRole": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "assigned", "resolved", "closed"] },
+        "assignedTo": { "type": "string" },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referenceNo", "reporterName", "subject", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Platform notification record for Push/WhatsApp/Email",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetSegment": { "type": "string" },
+        "channel": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetSegment", "channel", "title", "body", "read", "createdAt"]
+    },
+    "ContentPage": {
+      "title": "ContentPage",
+      "description": "Editable CMS content for FAQ, Help, About, Terms, Privacy",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleUrdu": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodyRomanUrdu": { "type": "string" },
+        "bodyUrdu": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "bodyEn", "createdAt", "updatedAt"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Admin-managed integration configuration (Firebase, Cloudinary, EmailJS, WhatsApp, Demo Mode, Roles)",
+      "type": "object",
+      "properties": {
+        "settingKey": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "values": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingKey", "updatedBy", "values", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable create-only audit log for every admin and safety action",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "actorRole", "action", "targetCollection", "targetId", "reason", "createdAt"]
+    },
+    "PatientProfile": {
+      "title": "PatientProfile",
+      "description": "Patient demographic, emergency contact, health passport, and granular consent record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "area": { "type": "string" },
+        "gender": { "type": "string" },
+        "dob": { "type": "string" },
+        "address": { "type": "string" },
+        "emergencyContactName": { "type": "string" },
+        "emergencyContactPhone": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "allergies": { "type": "string" },
+        "medications": { "type": "string" },
+        "chronicConditions": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "consentTerms": { "type": "boolean" },
+        "consentHealthData": { "type": "boolean" },
+        "consentLocation": { "type": "boolean" },
+        "consentMarketing": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "phone", "city", "consentTerms", "consentHealthData", "consentLocation", "consentMarketing", "createdAt", "updatedAt"]
+    },
+    "MedicalRecordItem": {
+      "title": "MedicalRecordItem",
+      "description": "Uploaded lab report, prescription note, or discharge summary",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "recordType": { "type": "string", "enum": ["Lab Report", "Prescription", "Discharge Summary"] },
+        "doctorOrLabName": { "type": "string" },
+        "recordDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "recordType", "createdAt"]
+    },
+    "FamilyMemberItem": {
+      "title": "FamilyMemberItem",
+      "description": "Patient family member linked with explicit consent",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "relation": { "type": "string" },
+        "ageYears": { "type": "integer" },
+        "gender": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "allergies": { "type": "string" },
+        "consentAuthorized": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "relation", "ageYears", "consentAuthorized", "createdAt"]
+    },
+    "WalletTransactionItem": {
+      "title": "WalletTransactionItem",
+      "description": "Simulated PKR wallet & booking receipt ledger entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "amountPkr": { "type": "integer" },
+        "txType": { "type": "string", "enum": ["credit", "debit", "simulated_fee"] },
+        "method": { "type": "string" },
+        "receiptNo": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "amountPkr", "txType", "method", "receiptNo", "createdAt"]
+    },
+    "PatientReviewItem": {
+      "title": "PatientReviewItem",
+      "description": "Patient rating & review for a completed visit",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "appointmentId": { "type": "string" },
+        "professionalId": { "type": "string" },
+        "professionalUserId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string" },
+        "professionalReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "appointmentId", "professionalId", "patientName", "rating", "createdAt"]
+    },
+    "ClinicalNoteItem": {
+      "title": "ClinicalNoteItem",
+      "description": "Immutable clinician visit summary and addendum correction note",
+      "type": "object",
+      "properties": {
+        "appointmentId": { "type": "string" },
+        "patientUserId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "professionalId": { "type": "string" },
+        "professionalUserId": { "type": "string" },
+        "professionalName": { "type": "string" },
+        "noteType": { "type": "string", "enum": ["visit_summary", "addendum"] },
+        "parentNoteId": { "type": "string" },
+        "noteText": { "type": "string" },
+        "signedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appointmentId", "patientUserId", "patientName", "professionalId", "professionalUserId", "professionalName", "noteType", "noteText", "signedBy", "createdAt"]
+    },
+    "AvailabilitySlotItem": {
+      "title": "AvailabilitySlotItem",
+      "description": "Professional schedule slots, leave dates, and service areas",
+      "type": "object",
+      "properties": {
+        "professionalId": { "type": "string" },
+        "userId": { "type": "string" },
+        "timeSlots": { "type": "array" },
+        "leaveDates": { "type": "array" },
+        "serviceAreas": { "type": "array" },
+        "homeVisitEnabled": { "type": "boolean" },
+        "onlineEnabled": { "type": "boolean" },
+        "availableToday": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["professionalId", "userId", "timeSlots", "leaveDates", "serviceAreas", "homeVisitEnabled", "onlineEnabled", "availableToday", "createdAt", "updatedAt"]
+    },
+    "ProfessionalEarningItem": {
+      "title": "ProfessionalEarningItem",
+      "description": "Simulated professional visit earnings ledger",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "professionalId": { "type": "string" },
+        "appointmentId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "grossPkr": { "type": "integer" },
+        "platformFeePkr": { "type": "integer" },
+        "netEarningPkr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "available", "withdrawn"] },
+        "receiptNo": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "professionalId", "appointmentId", "patientName", "serviceTitle", "grossPkr", "platformFeePkr", "netEarningPkr", "status", "receiptNo", "createdAt", "updatedAt"]
+    },
+    "WithdrawalRequestItem": {
+      "title": "WithdrawalRequestItem",
+      "description": "Simulated professional payout withdrawal request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "professionalId": { "type": "string" },
+        "professionalName": { "type": "string" },
+        "amountPkr": { "type": "integer" },
+        "method": { "type": "string" },
+        "accountTitle": { "type": "string" },
+        "maskedAccountNo": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "processed_demo", "rejected"] },
+        "referenceNo": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "professionalId", "professionalName", "amountPkr", "method", "accountTitle", "maskedAccountNo", "status", "referenceNo", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts for Patient, Professional, and Admin roles"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Trusted admin role registry"
+    },
+    "/professionals/{profId}": {
+      "schema": { "$ref": "#/entities/ProfessionalProfile" },
+      "description": "Healthcare professional profiles and approval workflow"
+    },
+    "/professionalDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/ProfessionalDocument" },
+      "description": "Verification document links stored on Cloudinary"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ServiceCategory" },
+      "description": "Medical service categories"
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/HealthcareService" },
+      "description": "Bookable healthcare services"
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/AppointmentRecord" },
+      "description": "Home and online appointments with arrival OTP and fee breakup"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Simulated payments and refund receipts"
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/ComplaintTicket" },
+      "description": "Support and safety complaint tickets"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Dispatched notifications"
+    },
+    "/contentPages/{pageId}": {
+      "schema": { "$ref": "#/entities/ContentPage" },
+      "description": "Multilingual CMS content pages"
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSetting" },
+      "description": "Admin-configured integration settings"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Create-only immutable audit log"
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/PatientProfile" },
+      "description": "Patient profile, health passport & consents"
+    },
+    "/medicalRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/MedicalRecordItem" },
+      "description": "Patient-uploaded medical reports and prescriptions"
+    },
+    "/familyMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMemberItem" },
+      "description": "Patient family member profiles with guardian consent"
+    },
+    "/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransactionItem" },
+      "description": "Simulated PKR wallet and receipt transactions"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PatientReviewItem" },
+      "description": "Patient ratings and reviews on completed bookings"
+    },
+    "/clinicalNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/ClinicalNoteItem" },
+      "description": "Immutable signed clinical notes and addendum corrections"
+    },
+    "/availabilitySlots/{slotId}": {
+      "schema": { "$ref": "#/entities/AvailabilitySlotItem" },
+      "description": "Professional time slots, leave dates, and service areas"
+    },
+    "/earnings/{earningId}": {
+      "schema": { "$ref": "#/entities/ProfessionalEarningItem" },
+      "description": "Simulated professional visit earnings ledger"
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequestItem" },
+      "description": "Simulated professional payout withdrawal requests"
+    }
+  }
+}

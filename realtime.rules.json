@@ -1,0 +1,30 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "liveStatus": {
+      "$appointmentId": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "tracking": {
+      "$appointmentId": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "presence": {
+      "$userId": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+    "chatTyping": {
+      "$appointmentId": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    }
+  }
+}

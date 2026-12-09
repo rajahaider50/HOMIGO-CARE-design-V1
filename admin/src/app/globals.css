@@ -1,0 +1,16 @@
+/**
+ * HOMIGO CARE — Global Stylesheet (Tailwind CSS via PostCSS)
+ * Technology: Tailwind CSS
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #F5F8FA;
+  color: #122222;
+}

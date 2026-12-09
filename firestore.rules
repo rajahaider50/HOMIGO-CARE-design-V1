@@ -1,0 +1,590 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Shared helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'aunabbas42201@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // 3. Entity validators
+    function isValidUser(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.name, 1, 120) &&
+             data.role in ['patient', 'professional', 'admin'] &&
+             data.status in ['active', 'blocked'] &&
+             (!('email' in data) || data.email == null || isBoundedString(data.email, 0, 160)) &&
+             (!('phone' in data) || data.phone == null || isBoundedString(data.phone, 0, 40)) &&
+             (!('adminSubRole' in data) || data.adminSubRole == null || data.adminSubRole in ['super_admin', 'viewer', 'none']) &&
+             (!('city' in data) || data.city == null || isBoundedString(data.city, 0, 80)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || isBoundedString(data.photoUrl, 0, 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminMember(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.email, 3, 160) &&
+             data.adminSubRole in ['super_admin', 'viewer'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidProfessional(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.name, 2, 120) &&
+             isBoundedString(data.category, 2, 60) &&
+             isBoundedString(data.city, 2, 80) &&
+             data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended'] &&
+             data.feePkr is int && data.feePkr >= 0 && data.feePkr <= 100000 &&
+             (!('speciality' in data) || data.speciality == null || isBoundedString(data.speciality, 0, 120)) &&
+             (!('area' in data) || data.area == null || isBoundedString(data.area, 0, 120)) &&
+             (!('gender' in data) || data.gender == null || isBoundedString(data.gender, 0, 30)) &&
+             (!('languages' in data) || (data.languages is list && data.languages.size() <= 10 && (data.languages.size() == 0 || data.languages[0] is string))) &&
+             (!('licenceNo' in data) || data.licenceNo == null || isBoundedString(data.licenceNo, 0, 80)) &&
+             (!('maskedCnic' in data) || data.maskedCnic == null || isBoundedString(data.maskedCnic, 0, 30)) &&
+             (!('experienceYears' in data) || (data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 70)) &&
+             (!('rating' in data) || data.rating is number) &&
+             (!('reviewCount' in data) || data.reviewCount is int) &&
+             (!('verificationBadge' in data) || data.verificationBadge == null || isBoundedString(data.verificationBadge, 0, 60)) &&
+             (!('homeVisitEnabled' in data) || data.homeVisitEnabled is bool) &&
+             (!('onlineEnabled' in data) || data.onlineEnabled is bool) &&
+             (!('availabilityToday' in data) || data.availabilityToday is bool) &&
+             (!('bio' in data) || data.bio == null || isBoundedString(data.bio, 0, 1000)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || isBoundedString(data.photoUrl, 0, 500)) &&
+             (!('rejectionReason' in data) || data.rejectionReason == null || isBoundedString(data.rejectionReason, 0, 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProfessionalDocument(data) {
+      return isBoundedString(data.professionalId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.docType, 2, 40) &&
+             isBoundedString(data.title, 2, 120) &&
+             isBoundedString(data.cloudinaryUrl, 1, 600) &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             (!('reviewNote' in data) || data.reviewNote == null || isBoundedString(data.reviewNote, 0, 400)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(data) {
+      return isBoundedString(data.name, 2, 80) &&
+             isBoundedString(data.iconKey, 2, 60) &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             (!('description' in data) || data.description == null || isBoundedString(data.description, 0, 400)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidService(data) {
+      return isBoundedString(data.categoryId, 1, 128) &&
+             isBoundedString(data.categoryName, 2, 80) &&
+             isBoundedString(data.title, 2, 120) &&
+             data.minFeePkr is int && data.minFeePkr >= 0 && data.minFeePkr <= 200000 &&
+             data.maxFeePkr is int && data.maxFeePkr >= data.minFeePkr && data.maxFeePkr <= 200000 &&
+             data.active is bool &&
+             (!('description' in data) || data.description == null || isBoundedString(data.description, 0, 600)) &&
+             (!('platformFeePkr' in data) || (data.platformFeePkr is int && data.platformFeePkr >= 0)) &&
+             (!('travelFeePkr' in data) || (data.travelFeePkr is int && data.travelFeePkr >= 0)) &&
+             (!('imageUrl' in data) || data.imageUrl == null || isBoundedString(data.imageUrl, 0, 600)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppointment(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.patientName, 2, 120) &&
+             isBoundedString(data.professionalId, 1, 128) &&
+             isBoundedString(data.professionalName, 2, 120) &&
+             isBoundedString(data.serviceTitle, 2, 140) &&
+             isBoundedString(data.city, 2, 80) &&
+             data.status in ['pending', 'confirmed', 'on_way', 'arrived', 'in_progress', 'completed', 'cancelled'] &&
+             data.totalFeePkr is int && data.totalFeePkr >= 0 && data.totalFeePkr <= 500000 &&
+             (!('professionalUserId' in data) || data.professionalUserId == null || isBoundedString(data.professionalUserId, 0, 128)) &&
+             (!('patientPhone' in data) || data.patientPhone == null || isBoundedString(data.patientPhone, 0, 40)) &&
+             (!('category' in data) || data.category == null || isBoundedString(data.category, 0, 60)) &&
+             (!('area' in data) || data.area == null || isBoundedString(data.area, 0, 120)) &&
+             (!('visitMode' in data) || data.visitMode in ['home', 'online']) &&
+             (!('scheduledSlot' in data) || data.scheduledSlot == null || isBoundedString(data.scheduledSlot, 0, 80)) &&
+             (!('arrivalOtp' in data) || data.arrivalOtp == null || isBoundedString(data.arrivalOtp, 0, 12)) &&
+             (!('professionalFeePkr' in data) || data.professionalFeePkr is int) &&
+             (!('platformFeePkr' in data) || data.platformFeePkr is int) &&
+             (!('travelFeePkr' in data) || data.travelFeePkr is int) &&
+             (!('paymentMethod' in data) || data.paymentMethod == null || isBoundedString(data.paymentMethod, 0, 60)) &&
+             (!('paymentStatus' in data) || data.paymentStatus in ['pending', 'paid', 'refunded']) &&
+             (!('redFlagChecked' in data) || data.redFlagChecked is bool) &&
+             (!('genderPreference' in data) || data.genderPreference == null || isBoundedString(data.genderPreference, 0, 40)) &&
+             (!('chaperoneRequested' in data) || data.chaperoneRequested is bool) &&
+             (!('reason' in data) || data.reason == null || isBoundedString(data.reason, 0, 500)) &&
+             (!('rating' in data) || data.rating is number) &&
+             (!('reviewComment' in data) || data.reviewComment == null || isBoundedString(data.reviewComment, 0, 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayment(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.appointmentId, 1, 128) &&
+             data.amountPkr is int && data.amountPkr >= 0 && data.amountPkr <= 500000 &&
+             isBoundedString(data.method, 2, 60) &&
+             data.status in ['pending', 'paid', 'refunded'] &&
+             isBoundedString(data.receiptNo, 2, 80) &&
+             (!('patientName' in data) || data.patientName == null || isBoundedString(data.patientName, 0, 120)) &&
+             (!('professionalName' in data) || data.professionalName == null || isBoundedString(data.professionalName, 0, 120)) &&
+             (!('platformFeePkr' in data) || data.platformFeePkr is int) &&
+             (!('refundReason' in data) || data.refundReason == null || isBoundedString(data.refundReason, 0, 400)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidComplaint(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.referenceNo, 2, 60) &&
+             isBoundedString(data.reporterName, 2, 120) &&
+             isBoundedString(data.subject, 2, 160) &&
+             data.status in ['open', 'assigned', 'resolved', 'closed'] &&
+             (!('reporterRole' in data) || data.reporterRole == null || isBoundedString(data.reporterRole, 0, 40)) &&
+             (!('description' in data) || data.description == null || isBoundedString(data.description, 0, 1500)) &&
+             (!('category' in data) || data.category == null || isBoundedString(data.category, 0, 80)) &&
+             (!('assignedTo' in data) || data.assignedTo == null || isBoundedString(data.assignedTo, 0, 120)) &&
+             (!('adminReply' in data) || data.adminReply == null || isBoundedString(data.adminReply, 0, 1000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.targetSegment, 2, 40) &&
+             isBoundedString(data.channel, 2, 40) &&
+             isBoundedString(data.title, 2, 160) &&
+             isBoundedString(data.body, 2, 1000) &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidContentPage(data) {
+      return isBoundedString(data.slug, 2, 60) &&
+             isBoundedString(data.titleEn, 2, 160) &&
+             isBoundedString(data.bodyEn, 2, 5000) &&
+             (!('titleUrdu' in data) || data.titleUrdu == null || isBoundedString(data.titleUrdu, 0, 200)) &&
+             (!('bodyRomanUrdu' in data) || data.bodyRomanUrdu == null || isBoundedString(data.bodyRomanUrdu, 0, 5000)) &&
+             (!('bodyUrdu' in data) || data.bodyUrdu == null || isBoundedString(data.bodyUrdu, 0, 5000)) &&
+             (!('updatedBy' in data) || data.updatedBy == null || isBoundedString(data.updatedBy, 0, 160)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppSetting(data) {
+      return isBoundedString(data.settingKey, 2, 60) &&
+             isBoundedString(data.updatedBy, 1, 160) &&
+             data.values is map &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return isBoundedString(data.actorUid, 1, 128) &&
+             isBoundedString(data.actorEmail, 1, 160) &&
+             isBoundedString(data.actorRole, 2, 40) &&
+             isBoundedString(data.action, 2, 120) &&
+             isBoundedString(data.targetCollection, 2, 80) &&
+             isBoundedString(data.targetId, 1, 128) &&
+             isBoundedString(data.reason, 1, 500) &&
+             (!('details' in data) || data.details == null || isBoundedString(data.details, 0, 1000)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPatientProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.name, 1, 120) &&
+             isBoundedString(data.phone, 3, 40) &&
+             isBoundedString(data.city, 2, 80) &&
+             (!('area' in data) || data.area == null || isBoundedString(data.area, 0, 120)) &&
+             (!('gender' in data) || data.gender == null || isBoundedString(data.gender, 0, 30)) &&
+             (!('dob' in data) || data.dob == null || isBoundedString(data.dob, 0, 40)) &&
+             (!('address' in data) || data.address == null || isBoundedString(data.address, 0, 300)) &&
+             (!('emergencyContactName' in data) || data.emergencyContactName == null || isBoundedString(data.emergencyContactName, 0, 120)) &&
+             (!('emergencyContactPhone' in data) || data.emergencyContactPhone == null || isBoundedString(data.emergencyContactPhone, 0, 40)) &&
+             (!('bloodGroup' in data) || data.bloodGroup == null || isBoundedString(data.bloodGroup, 0, 20)) &&
+             (!('allergies' in data) || data.allergies == null || isBoundedString(data.allergies, 0, 500)) &&
+             (!('medications' in data) || data.medications == null || isBoundedString(data.medications, 0, 500)) &&
+             (!('chronicConditions' in data) || data.chronicConditions == null || isBoundedString(data.chronicConditions, 0, 500)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || isBoundedString(data.photoUrl, 0, 600)) &&
+             data.consentTerms is bool &&
+             data.consentHealthData is bool &&
+             data.consentLocation is bool &&
+             data.consentMarketing is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMedicalRecord(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.title, 2, 160) &&
+             data.recordType in ['Lab Report', 'Prescription', 'Discharge Summary'] &&
+             (!('doctorOrLabName' in data) || data.doctorOrLabName == null || isBoundedString(data.doctorOrLabName, 0, 140)) &&
+             (!('recordDate' in data) || data.recordDate == null || isBoundedString(data.recordDate, 0, 40)) &&
+             (!('notes' in data) || data.notes == null || isBoundedString(data.notes, 0, 1000)) &&
+             (!('imageUrl' in data) || data.imageUrl == null || isBoundedString(data.imageUrl, 0, 600)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidFamilyMember(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.name, 1, 120) &&
+             isBoundedString(data.relation, 2, 60) &&
+             data.ageYears is int && data.ageYears >= 0 && data.ageYears <= 120 &&
+             (!('gender' in data) || data.gender == null || isBoundedString(data.gender, 0, 30)) &&
+             (!('bloodGroup' in data) || data.bloodGroup == null || isBoundedString(data.bloodGroup, 0, 20)) &&
+             (!('allergies' in data) || data.allergies == null || isBoundedString(data.allergies, 0, 300)) &&
+             data.consentAuthorized is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidWalletTransaction(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.title, 2, 160) &&
+             data.amountPkr is int && data.amountPkr >= 0 && data.amountPkr <= 500000 &&
+             data.txType in ['credit', 'debit', 'simulated_fee'] &&
+             isBoundedString(data.method, 2, 60) &&
+             isBoundedString(data.receiptNo, 2, 80) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReview(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.appointmentId, 1, 128) &&
+             isBoundedString(data.professionalId, 1, 128) &&
+             isBoundedString(data.patientName, 1, 120) &&
+             data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+             (!('comment' in data) || data.comment == null || isBoundedString(data.comment, 0, 800)) &&
+             (!('professionalUserId' in data) || data.professionalUserId == null || isBoundedString(data.professionalUserId, 0, 128)) &&
+             (!('professionalReply' in data) || data.professionalReply == null || isBoundedString(data.professionalReply, 0, 800)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidClinicalNote(data) {
+      return isBoundedString(data.appointmentId, 1, 128) &&
+             isBoundedString(data.patientUserId, 1, 128) &&
+             isBoundedString(data.patientName, 1, 120) &&
+             isBoundedString(data.professionalId, 1, 128) &&
+             isBoundedString(data.professionalUserId, 1, 128) &&
+             isBoundedString(data.professionalName, 1, 120) &&
+             data.noteType in ['visit_summary', 'addendum'] &&
+             isBoundedString(data.noteText, 2, 2000) &&
+             isBoundedString(data.signedBy, 2, 120) &&
+             (!('parentNoteId' in data) || data.parentNoteId == null || isBoundedString(data.parentNoteId, 0, 128)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAvailabilitySlot(data) {
+      return isBoundedString(data.professionalId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             data.timeSlots is list && data.timeSlots.size() <= 40 &&
+             data.leaveDates is list && data.leaveDates.size() <= 40 &&
+             data.serviceAreas is list && data.serviceAreas.size() <= 30 &&
+             data.homeVisitEnabled is bool &&
+             data.onlineEnabled is bool &&
+             data.availableToday is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEarning(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.professionalId, 1, 128) &&
+             isBoundedString(data.appointmentId, 1, 128) &&
+             isBoundedString(data.patientName, 1, 120) &&
+             isBoundedString(data.serviceTitle, 2, 160) &&
+             data.grossPkr is int && data.grossPkr >= 0 && data.grossPkr <= 500000 &&
+             data.platformFeePkr is int && data.platformFeePkr >= 0 && data.platformFeePkr <= 100000 &&
+             data.netEarningPkr is int && data.netEarningPkr >= 0 && data.netEarningPkr <= 500000 &&
+             data.status in ['pending', 'available', 'withdrawn'] &&
+             isBoundedString(data.receiptNo, 2, 80) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWithdrawal(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.professionalId, 1, 128) &&
+             isBoundedString(data.professionalName, 1, 120) &&
+             data.amountPkr is int && data.amountPkr >= 100 && data.amountPkr <= 500000 &&
+             isBoundedString(data.method, 2, 60) &&
+             isBoundedString(data.accountTitle, 2, 120) &&
+             isBoundedString(data.maskedAccountNo, 4, 60) &&
+             data.status in ['pending', 'processed_demo', 'rejected'] &&
+             isBoundedString(data.referenceNo, 2, 80) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 4. Collection rules
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && (
+        isAdmin() ||
+        (request.auth.uid == userId && incoming().userId == request.auth.uid && incoming().role != 'admin' && incoming().status == 'active')
+      );
+      allow update: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'city', 'photoUrl', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create, update: if isValidId(userId) && isBootstrappedAdmin() && isValidAdminMember(incoming());
+      allow delete: if isValidId(userId) && isBootstrappedAdmin();
+    }
+
+    match /professionals/{profId} {
+      allow get: if isValidId(profId) && (isAdmin() || (isSignedIn() && (existing().approvalStatus == 'approved' || existing().userId == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.approvalStatus == 'approved' || resource.data.userId == request.auth.uid));
+      allow create: if isValidId(profId) && isSignedIn() && isValidProfessional(incoming()) && (
+        isAdmin() || (incoming().userId == request.auth.uid && incoming().approvalStatus == 'pending')
+      );
+      allow update: if isValidId(profId) && isSignedIn() && isValidProfessional(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (existing().userId == request.auth.uid && incoming().approvalStatus == existing().approvalStatus &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['bio', 'area', 'languages', 'availabilityToday', 'homeVisitEnabled', 'onlineEnabled', 'photoUrl', 'feePkr', 'updatedAt'])) ||
+        (existing().userId == request.auth.uid && incoming().approvalStatus == 'pending' &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'speciality', 'city', 'area', 'gender', 'languages', 'licenceNo', 'maskedCnic', 'experienceYears', 'feePkr', 'verificationBadge', 'approvalStatus', 'homeVisitEnabled', 'onlineEnabled', 'availabilityToday', 'bio', 'photoUrl', 'updatedAt']))
+      );
+      allow delete: if isValidId(profId) && isAdmin();
+    }
+
+    match /professionalDocuments/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(docId) && isSignedIn() && isValidProfessionalDocument(incoming()) && (
+        isAdmin() || (incoming().userId == request.auth.uid && incoming().status == 'pending')
+      );
+      allow update: if isValidId(docId) && isAdmin() && isValidProfessionalDocument(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (isAdmin() || (isSignedIn() && existing().active == true));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (isAdmin() || (isSignedIn() && existing().active == true));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isValidId(serviceId) && isAdmin() && isValidService(incoming());
+      allow update: if isValidId(serviceId) && isAdmin() && isValidService(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && (isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().professionalId == request.auth.uid || (('professionalUserId' in existing()) && existing().professionalUserId == request.auth.uid))));
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.professionalId == request.auth.uid || resource.data.professionalUserId == request.auth.uid));
+      allow create: if isValidId(appointmentId) && isSignedIn() && isValidAppointment(incoming()) && (
+        isAdmin() || (incoming().userId == request.auth.uid && incoming().status == 'pending')
+      );
+      allow update: if isValidId(appointmentId) && isSignedIn() && isValidAppointment(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (existing().status == 'completed' && existing().userId == request.auth.uid &&
+          incoming().status == existing().status &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'reviewComment', 'updatedAt'])) ||
+        (existing().status != 'completed' && existing().status != 'cancelled' &&
+          (existing().userId == request.auth.uid || existing().professionalId == request.auth.uid || (('professionalUserId' in existing()) && existing().professionalUserId == request.auth.uid)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scheduledSlot', 'reason', 'paymentStatus', 'rating', 'reviewComment', 'updatedAt']))
+      );
+      allow delete: if isValidId(appointmentId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(paymentId) && isSignedIn() && isValidPayment(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update: if isValidId(paymentId) && isAdmin() && isValidPayment(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(complaintId) && isSignedIn() && isValidComplaint(incoming()) && (
+        isAdmin() || (incoming().userId == request.auth.uid && incoming().status == 'open')
+      );
+      allow update: if isValidId(complaintId) && isAdmin() && isValidComplaint(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(complaintId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().targetSegment == 'all')));
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.targetSegment == 'all'));
+      allow create: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming());
+      allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+      );
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    match /contentPages/{pageId} {
+      allow get: if isValidId(pageId) && (isAdmin() || isSignedIn());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.slug is string);
+      allow create: if isValidId(pageId) && isAdmin() && isValidContentPage(incoming());
+      allow update: if isValidId(pageId) && isAdmin() && isValidContentPage(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(pageId) && isAdmin();
+    }
+
+    match /appSettings/{settingId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(settingId) && isAdmin() && isValidAppSetting(incoming());
+      allow update: if isValidId(settingId) && isAdmin() && isValidAppSetting(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(patientId) && isSignedIn() && isValidPatientProfile(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update: if isValidId(patientId) && isSignedIn() && isValidPatientProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() || existing().userId == request.auth.uid
+      );
+      allow delete: if isValidId(patientId) && isAdmin();
+    }
+
+    match /medicalRecords/{recordId} {
+      allow get: if isValidId(recordId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(recordId) && isSignedIn() && isValidMedicalRecord(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update, delete: if isValidId(recordId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    match /familyMembers/{memberId} {
+      allow get: if isValidId(memberId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(memberId) && isSignedIn() && isValidFamilyMember(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update, delete: if isValidId(memberId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    match /walletTransactions/{txId} {
+      allow get: if isValidId(txId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(txId) && isSignedIn() && isValidWalletTransaction(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update, delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow get, list: if isAdmin() || isSignedIn();
+      allow create: if isValidId(reviewId) && isSignedIn() && isValidReview(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update: if isValidId(reviewId) && isSignedIn() && isValidReview(incoming()) &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        ((('professionalUserId' in existing()) && existing().professionalUserId == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['professionalReply']))
+      );
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    match /clinicalNotes/{noteId} {
+      allow get: if isValidId(noteId) && (isAdmin() || (isSignedIn() && (existing().professionalUserId == request.auth.uid || existing().patientUserId == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.professionalUserId == request.auth.uid || resource.data.patientUserId == request.auth.uid));
+      allow create: if isValidId(noteId) && isSignedIn() && isValidClinicalNote(incoming()) && (
+        isAdmin() || incoming().professionalUserId == request.auth.uid
+      );
+      allow update, delete: if false;
+    }
+
+    match /availabilitySlots/{slotId} {
+      allow get, list: if isAdmin() || isSignedIn();
+      allow create: if isValidId(slotId) && isSignedIn() && isValidAvailabilitySlot(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update: if isValidId(slotId) && isSignedIn() && isValidAvailabilitySlot(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() || existing().userId == request.auth.uid
+      );
+      allow delete: if isValidId(slotId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    match /earnings/{earningId} {
+      allow get: if isValidId(earningId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(earningId) && isSignedIn() && isValidEarning(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid
+      );
+      allow update: if isValidId(earningId) && isAdmin() && isValidEarning(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(earningId) && isAdmin();
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(withdrawalId) && isSignedIn() && isValidWithdrawal(incoming()) && (
+        isAdmin() || (incoming().userId == request.auth.uid && incoming().status == 'pending')
+      );
+      allow update: if isValidId(withdrawalId) && isAdmin() && isValidWithdrawal(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(withdrawalId) && isAdmin();
+    }
+  }
+}

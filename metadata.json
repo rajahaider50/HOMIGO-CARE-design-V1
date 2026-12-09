@@ -1,0 +1,6 @@
+{
+  "name": "Homigo Care",
+  "description": "HOMIGO CARE — Pakistan home healthcare prototype platform (Admin Panel first, followed by Patient and Professional modules) with safety governance, audit logs, and Firebase sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
